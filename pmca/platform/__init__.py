@@ -49,8 +49,10 @@ class CameraShell(Shell):
 
  def run(self):
   self.backend.start()
-  super(CameraShell, self).run()
-  self.backend.stop()
+  try:
+   super(CameraShell, self).run()
+  finally:
+   self.backend.stop()
 
  def _openOutputFile(self, fn):
   if os.path.exists(fn):

@@ -24,6 +24,8 @@ class MscContext(_UsbContext):
  def openDevice(self, device):
   backend = UsbBackend(device.handle)
   interface = next((interface for config in device.handle for interface in config), None)
+  if interface is None:
+   raise Exception('No USB interface found')
   if interface.bInterfaceProtocol in (0, 1):
    return MscCbiDriver(backend)
   elif interface.bInterfaceProtocol == 0x50:
@@ -56,7 +58,10 @@ class UsbBackend(BaseUsbBackend):
   self.dev.default_timeout = 5000
 
  def __del__(self):
-  usb.util.dispose_resources(self.dev)
+  try:
+   usb.util.dispose_resources(self.dev)
+  except Exception:
+   pass
 
  def getId(self):
   return self.dev.idVendor, self.dev.idProduct
@@ -77,23 +82,23 @@ class UsbBackend(BaseUsbBackend):
  def read(self, ep, length, timeout=None):
   try:
    return self.dev.read(ep, length, timeout).tobytes()
-  except usb.core.USBError:
-   raise GenericUsbException()
+  except usb.core.USBError as e:
+   raise GenericUsbException(str(e)) from e
 
  def write(self, ep, data):
   try:
    self.dev.write(ep, data)
-  except usb.core.USBError:
-   raise GenericUsbException()
+  except usb.core.USBError as e:
+   raise GenericUsbException(str(e)) from e
 
  def classInterfaceRequestOut(self, request, value, index, data=b''):
   try:
    self.dev.ctrl_transfer(usb.util.CTRL_OUT | usb.util.CTRL_TYPE_CLASS | usb.util.CTRL_RECIPIENT_INTERFACE, request, value, index, data)
   except usb.core.USBError as e:
-   raise GenericUsbException()
+   raise GenericUsbException(str(e)) from e
 
  def vendorRequestOut(self, request, value, index, data=b''):
   try:
    self.dev.ctrl_transfer(usb.util.CTRL_OUT | usb.util.CTRL_TYPE_VENDOR | usb.util.CTRL_RECIPIENT_OTHER, request, value, index, data)
   except usb.core.USBError as e:
-   raise GenericUsbException()
+   raise GenericUsbException(str(e)) from e

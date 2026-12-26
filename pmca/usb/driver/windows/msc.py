@@ -71,9 +71,10 @@ def _getStorageNumber(path):
  try:
   DeviceIoControl(handle, IOCTL_STORAGE_GET_DEVICE_NUMBER, None, deviceNumber)
   storageNumber = deviceNumber.DeviceType, deviceNumber.DeviceNumber
- except:
+ except Exception:
   storageNumber = None
- CloseHandle(handle)
+ finally:
+  CloseHandle(handle)
  return storageNumber
 
 def _listDevices():

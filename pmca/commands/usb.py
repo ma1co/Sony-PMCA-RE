@@ -103,10 +103,10 @@ def checkApk(apkFile):
 
   try:
    apk.getCert()
-  except:
+  except Exception:
    print('Warning: Cannot read apk certificate')
 
- except:
+ except Exception:
   print('Warning: Invalid apk file')
 
 
@@ -293,7 +293,7 @@ def installCommand(driverName=None, apkFile=None, appPackage=None, outFile=None)
      if len(devices) == 1 and isinstance(devices[0], SonyAppInstallDevice):
       device = devices[0]
       break
-    except:
+    except Exception:
      pass
    else:
     print('Operation timed out. Please run this command again when your camera has connected.')
@@ -358,7 +358,7 @@ def updaterShellCommand(model=None, fdatFile=None, driverName=None, complete=Non
      print('Getting device info')
      try:
       model = SonyExtCmdCamera(device).getCameraInfo().modelName
-     except:
+     except Exception:
       print('Error: Cannot determine camera model')
       return
      print('Using firmware for model %s' % model)
@@ -407,7 +407,7 @@ def firmwareUpdateCommandInternal(driver, device, file, offset, size, complete=N
     if len(devices) == 1 and isinstance(devices[0], SonyUpdaterDevice):
      device = devices[0]
      break
-   except:
+   except Exception:
     pass
   else:
    print('Operation timed out. Please run this command again when your camera has connected.')
@@ -513,7 +513,7 @@ def streamingCommand(write=None, file=None, driverName=None):
      mydict = {}
      count = 1
      for key in incoming[9:]:
-      if key[0] in ['service', 'enabled', 'videoFormat', 'videoFormat', 'unknown', \
+      if key[0] in ['service', 'enabled', 'videoFormat', 'unknown', \
         'enableRecordMode', 'channels', 'supportedFormats']:
        mydict[key[0]] = key[1]
       elif key[0] == 'macIssueTime':
@@ -570,9 +570,9 @@ def streamingCommand(write=None, file=None, driverName=None):
      else:
       data.append([key[0], key[1].decode('ascii').split('\x00')[0]])
 
-    # Streaming settings, file may contain muliple sets of data
-    try:
-     for key in next(settings).items():
+    # Streaming settings, file may contain multiple sets of data
+    for item in settings:
+     for key in item.items():
       if key[0] in ['service', 'enabled', 'videoFormat', 'enableRecordMode', \
         'unknown', 'channels', 'supportedFormats']:
        data.append([key[0], key[1]])
@@ -580,8 +580,6 @@ def streamingCommand(write=None, file=None, driverName=None):
        data.append([key[0], binascii.b2a_hex(key[1]).decode('ascii')])
       else:
        data.append([key[0], key[1].decode('ascii').split('\x00')[0]])
-    except StopIteration:
-     pass
 
     if file:
      file.write(json.dumps(data, indent=4))
@@ -637,14 +635,12 @@ def wifiCommand(write=None, file=None, multi=False, driverName=None):
      settings = dev.getWifiAPInfo()
 
     data = []
-    try:
-     for key in next(settings)._asdict().items():
+    for item in settings:
+     for key in item._asdict().items():
       if key[0] == 'keyType':
        data.append([key[0], key[1]]) # Integer
       else:
-       data.append([key[0],key[1].decode('ascii').split('\x00')[0]])
-    except StopIteration:
-     pass
+       data.append([key[0], key[1].decode('ascii').split('\x00')[0]])
 
     if file:
      file.write(json.dumps(data, indent=4))
@@ -680,7 +676,7 @@ def senserShellCommand(driverName=None, complete=None):
      if len(devices) == 1 and isinstance(devices[0], SonySenserDevice):
       device = devices[0]
       break
-    except:
+    except Exception:
      pass
    else:
     print('Operation timed out. Please run this command again when your camera has connected.')

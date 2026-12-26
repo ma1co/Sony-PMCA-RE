@@ -31,7 +31,7 @@ class AndroidInterface:
    path = '%s/app/app-%d.apk' % (dataDir, i)
    try:
     self.backend.readFile(path, io.BytesIO())
-   except:
+   except Exception:
     break
    i += 1
   apkFile.seek(0)

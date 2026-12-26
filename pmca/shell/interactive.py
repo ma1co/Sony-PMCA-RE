@@ -8,8 +8,7 @@ def run_interactive_shell(serverFunc, stdin=True, stdout=True, port=5005):
  addr = '127.0.0.1'
 
  readyFlag = threading.Event()
- t = threading.Thread(target=console_loop, args=(addr, port, readyFlag, stdin, stdout))
- t.setDaemon(True)
+ t = threading.Thread(target=console_loop, args=(addr, port, readyFlag, stdin, stdout), daemon=True)
  t.start()
 
  start_socket_server(serverFunc, addr, port, readyFlag)
@@ -25,29 +24,30 @@ def start_socket_server(serverFunc, addr, port, readyFlag=None):
   abortFlag = threading.Event()
 
   def sigHandler(sig, frame):
-   if not abortFlag.isSet():
+   if not abortFlag.is_set():
     print("Aborting...")
     abortFlag.set()
   oldHandler = signal.signal(signal.SIGINT, sigHandler)
 
-  sock.settimeout(1)
-  sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-  sock.bind((addr, port))
-  sock.listen(0)
+  try:
+   sock.settimeout(1)
+   sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+   sock.bind((addr, port))
+   sock.listen(1)
 
-  if readyFlag:
-   readyFlag.set()
+   if readyFlag:
+    readyFlag.set()
 
-  while True:
-   try:
-    conn, addr = sock.accept()
-    break
-   except socket.timeout:
-    if abortFlag.isSet():
-     conn = None
+   while True:
+    try:
+     conn, addr = sock.accept()
      break
-
-  signal.signal(signal.SIGINT, oldHandler)
+    except socket.timeout:
+     if abortFlag.is_set():
+      conn = None
+      break
+  finally:
+   signal.signal(signal.SIGINT, oldHandler)
   serverFunc(conn)
 
 
@@ -58,8 +58,7 @@ def console_loop(addr, port, readyFlag=None, stdin=True, stdout=True):
   sock.connect((addr, port))
   stopped = threading.Event()
   if stdin:
-   t = threading.Thread(target=stdin_loop, args=(sock, stopped))
-   t.setDaemon(True)
+   t = threading.Thread(target=stdin_loop, args=(sock, stopped), daemon=True)
    t.start()
   if stdout:
    stdout_loop(sock)
@@ -70,7 +69,7 @@ def console_loop(addr, port, readyFlag=None, stdin=True, stdout=True):
 
 
 def stdin_loop(sock, stoppedFlag):
- while not stoppedFlag.isSet():
+ while not stoppedFlag.is_set():
   try:
    sock.send(sys.stdin.readline().encode('latin1', 'replace'))
   except ConnectionError:

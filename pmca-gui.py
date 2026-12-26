@@ -26,7 +26,8 @@ class PrintRedirector(object):
    self.parent.write(str)
   self.func(str)
  def flush(self):
-  self.parent.flush()
+  if self.parent:
+   self.parent.flush()
 
 
 class AppLoadTask(BackgroundTask):
@@ -123,17 +124,18 @@ class StartPlatformShellTask(BackgroundTask):
 
  def launchShell(self, backend):
   backend.start()
-  tweaks = TweakInterface(backend)
+  try:
+   tweaks = TweakInterface(backend)
 
-  if next(tweaks.getTweaks(), None):
-   endFlag = threading.Event()
-   root = self.ui.master
-   root.run(lambda: root.after(0, lambda: TweakDialog(root, tweaks, endFlag)))
-   endFlag.wait()
-  else:
-   print('No tweaks available')
-
-  backend.stop()
+   if next(tweaks.getTweaks(), None):
+    endFlag = threading.Event()
+    root = self.ui.master
+    root.run(lambda: root.after(0, lambda: TweakDialog(root, tweaks, endFlag)))
+    endFlag.wait()
+   else:
+    print('No tweaks available')
+  finally:
+   backend.stop()
 
  def doAfter(self, result):
   self.ui.startUpdaterShellButton.config(state=NORMAL)

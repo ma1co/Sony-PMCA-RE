@@ -105,4 +105,7 @@ class ServerContext(contextlib.AbstractContextManager):
   return self._server
 
  def __exit__(self, type, value, traceback):
-  self._server.shutdown()
+  try:
+   self._server.shutdown()
+  finally:
+   self._server.server_close()

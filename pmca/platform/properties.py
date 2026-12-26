@@ -77,5 +77,5 @@ class PropertyInterface:
   for name, (desc, prop) in self._props.items():
    try:
     yield name, desc, prop.get()
-   except:
+   except Exception:
     pass

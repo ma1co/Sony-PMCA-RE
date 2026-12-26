@@ -9,7 +9,7 @@ class BaseTweak(abc.ABC):
   try:
    self.enabled()
    return True
-  except:
+  except Exception:
    return False
 
  @abc.abstractmethod
@@ -40,7 +40,7 @@ class BackupTweak(BaseTweak):
     return data in [self.onValue(), self.offValue()]
    else:
     return True
-  except:
+  except Exception:
    return False
 
  def enabled(self):
@@ -112,12 +112,12 @@ class LanguageTweak(BackupTweak):
  def available(self):
   try:
    val = self.read()
-   for v in bytearray(self.read()):
+   for v in bytearray(val):
     if v not in [self.BACKUP_LANG_ENABLED, self.BACKUP_LANG_DISABLED]:
      return False
    self.offValue()
    return True
-  except:
+  except Exception:
    return False
 
  def _getLangs(self, region):
@@ -142,7 +142,8 @@ class TweakInterface:
 
   try:
    self.backupPatch = BackupPatchDataInterface(self.backend)
-  except:
+  except Exception as e:
+   print('Warning: Cannot load backup data for tweaks: %s' % e)
    self.backupPatch = None
    return
 

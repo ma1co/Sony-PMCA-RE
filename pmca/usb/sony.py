@@ -1032,7 +1032,7 @@ class SonySenserCamera(object):
   self._sendProductInfoPacket(*self.SONY_PRODUCT_INFO_TERM_CHANGE, dump8(1 if enable else 0))
   try:
    self._sendAdjustControlPacket(*self.SONY_ADJUST_SENSER_TERM_MODE, dump8(2 if enable else 0))
-  except:
+  except Exception:
    pass
 
  def readBackup(self, id):

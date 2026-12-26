@@ -52,11 +52,7 @@ class SenserPlatformBackend(ShellPlatformBackend, FilePlatformBackend, MemoryPla
 
   try:
    while True:
-    ready = select.select([conn], [conn], [], 0)
-
-    if ready[1]:
-     d = self.dev.dev.readTerminal()
-     conn.sendall(d)
+    ready = select.select([conn], [], [], 0.01)
 
     if ready[0]:
      d = conn.recv(0x40)
@@ -64,6 +60,11 @@ class SenserPlatformBackend(ShellPlatformBackend, FilePlatformBackend, MemoryPla
       break
      self.dev.dev.writeTerminal(d)
 
+    d = self.dev.dev.readTerminal()
+    if d:
+     conn.sendall(d)
+
   except (ConnectionError, KeyboardInterrupt):
    pass
-  conn.close()
+  finally:
+   conn.close()
