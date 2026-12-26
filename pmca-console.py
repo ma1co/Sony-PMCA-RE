@@ -39,6 +39,7 @@ def main():
  firmware = subparsers.add_parser('firmware', description='Update the firmware')
  firmware.add_argument('-f', dest='datFile', type=argparse.FileType('rb'), required=True, help='the firmware file')
  firmware.add_argument('-d', dest='driver', choices=drivers, help='specify the driver')
+ firmware.add_argument('--lens', action='store_true', help='update lens firmware in-place without waiting for USB updater-mode reboot')
  updaterShell = subparsers.add_parser('updatershell', description='Launch firmware updater debug shell')
  updaterShell.add_argument('-d', dest='driver', choices=drivers, help='specify the driver')
  updaterShellMode = updaterShell.add_mutually_exclusive_group()
@@ -81,7 +82,7 @@ def main():
  elif args.command == 'spk2apk':
   args.outFile.write(spk.parse(args.inFile.read()))
  elif args.command == 'firmware':
-  firmwareUpdateCommand(args.datFile, args.driver)
+  firmwareUpdateCommand(args.datFile, args.driver, lens=args.lens)
  elif args.command == 'updatershell':
   updaterShellCommand(args.model, args.fdatFile, args.driver)
  elif args.command == 'serviceshell':

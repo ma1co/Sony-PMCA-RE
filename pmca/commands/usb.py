@@ -32,6 +32,11 @@ def printStatus(status):
 
 
 appListCache = None
+lastDetectedModel = None
+
+def getLastDetectedModel():
+ return lastDetectedModel
+
 def listApps(enableCache=False):
  global appListCache
  appStoreRepo = appstore.GithubApi(config.githubAppListUser, config.githubAppListRepo)
@@ -230,11 +235,13 @@ def getDevice(driver):
 
 def infoCommand(driverName=None):
  """Display information about the camera connected via usb"""
+ global lastDetectedModel
  with importDriver(driverName) as driver:
   device = getDevice(driver)
   if device:
    if isinstance(device, SonyAppInstallDevice):
     info = installApp(device)
+    lastDetectedModel = info['deviceinfo']['name']
     print('')
     props = [
      ('Model', info['deviceinfo']['name']),
@@ -245,6 +252,7 @@ def infoCommand(driverName=None):
    elif isinstance(device, SonyExtCmdDevice):
     dev = SonyExtCmdCamera(device)
     info = dev.getCameraInfo()
+    lastDetectedModel = info.modelName
     updater = SonyUpdaterCamera(device)
     updater.init()
     firmwareOld, firmwareNew = updater.getFirmwareVersion()
@@ -265,11 +273,21 @@ def infoCommand(driverName=None):
      props.append(('GPS Data', '%s - %s' % gpsInfo))
     except (InvalidCommandException, UnknownMscException):
      pass
+   elif isinstance(device, SonyUpdaterDevice):
+    model = detectUpdaterModel(device)
+    if not model:
+     print('Error: Camera is in updater mode and model could not be auto-detected.')
+     return
+    props = [
+     ('Model', model),
+     ('Mode', 'Updater mode'),
+    ]
    else:
     print('Error: Cannot use camera in this mode. Please switch to MTP or mass storage mode.')
     return
    for k, v in props:
     print('%-20s%s' % (k + ': ', v))
+   return lastDetectedModel
 
 
 def installCommand(driverName=None, apkFile=None, appPackage=None, outFile=None):
@@ -338,16 +356,61 @@ def getFdat(device):
    return hdr.read() + payload.read()
 
 
-def firmwareUpdateCommand(file, driverName=None):
+def firmwareUpdateCommand(file, driverName=None, lens=False):
  offset, size = firmware.readDat(file)
 
  with importDriver(driverName) as driver:
   device = getDevice(driver)
   if device:
-   firmwareUpdateCommandInternal(driver, device, file, offset, size)
+   firmwareUpdateCommandInternal(driver, device, file, offset, size, lens=lens)
+
+
+def detectUpdaterModel(device):
+ """Auto-detect camera model while already in updater mode using checkGuard."""
+ global lastDetectedModel
+ fdats = dict(getFdats())
+ updater = SonyUpdaterCamera(device)
+
+ def _tryCandidate(modelName):
+  fdat = getFdat(modelName)
+  if not fdat:
+   return 'skip'
+  try:
+   updater.init()
+   updater.checkGuard(io.BytesIO(fdat), len(fdat))
+   return 'match'
+  except Exception as e:
+   msg = str(e)
+   if 'Invalid data' in msg:
+    return 'invalid_data'
+   if 'Invalid model' in msg or 'Invalid region' in msg:
+    return 'invalid_model'
+   raise
+
+ if lastDetectedModel and lastDetectedModel in fdats:
+  if _tryCandidate(lastDetectedModel) == 'match':
+   return lastDetectedModel
+
+ # Group by payloadFile (SoC family) so an incompatible SoC ('Invalid data') is skipped in one probe
+ groups = {}
+ for modelName, (hdrFile, payloadFile) in sorted(fdats.items()):
+  if modelName == lastDetectedModel:
+   continue
+  groups.setdefault(payloadFile, []).append(modelName)
+
+ for payloadFile, models in sorted(groups.items()):
+  for modelName in models:
+   res = _tryCandidate(modelName)
+   if res == 'match':
+    lastDetectedModel = modelName
+    return modelName
+   if res == 'invalid_data':
+    break
+ return None
 
 
 def updaterShellCommand(model=None, fdatFile=None, driverName=None, complete=None):
+ global lastDetectedModel
  with importDriver(driverName) as driver:
   device = getDevice(driver)
   if device:
@@ -356,13 +419,26 @@ def updaterShellCommand(model=None, fdatFile=None, driverName=None, complete=Non
    else:
     if not model:
      print('Getting device info')
-     try:
-      model = SonyExtCmdCamera(device).getCameraInfo().modelName
-     except:
-      print('Error: Cannot determine camera model')
-      return
+     if isinstance(device, SonyUpdaterDevice):
+      print('Camera is already in updater mode, detecting model...')
+      try:
+       model = detectUpdaterModel(device)
+      except Exception:
+       model = None
+      if not model:
+       print('Error: Cannot determine camera model')
+       return
+     else:
+      try:
+       model = SonyExtCmdCamera(device).getCameraInfo().modelName
+      except Exception:
+       print('Error: Cannot determine camera model')
+       return
+     lastDetectedModel = model
      print('Using firmware for model %s' % model)
      print('')
+    else:
+     lastDetectedModel = model
 
     fdat = getFdat(model)
     if not fdat:
@@ -377,7 +453,7 @@ def updaterShellCommand(model=None, fdatFile=None, driverName=None, complete=Non
    firmwareUpdateCommandInternal(driver, device, io.BytesIO(fdat), 0, len(fdat), complete)
 
 
-def firmwareUpdateCommandInternal(driver, device, file, offset, size, complete=None):
+def firmwareUpdateCommandInternal(driver, device, file, offset, size, complete=None, lens=False):
  if not isinstance(device, SonyUpdaterDevice) and not isinstance(device, SonyExtCmdDevice):
   print('Error: Cannot use camera in this mode. Please switch to MTP or mass storage mode.')
   return
@@ -392,7 +468,7 @@ def firmwareUpdateCommandInternal(driver, device, file, offset, size, complete=N
  if versions[1] != '9.99':
   print('Updating from version %s to version %s' % versions)
 
- if not isinstance(device, SonyUpdaterDevice):
+ if not isinstance(device, SonyUpdaterDevice) and not lens:
   print('Switching to updater mode')
   dev.switchMode()
 
@@ -400,14 +476,14 @@ def firmwareUpdateCommandInternal(driver, device, file, offset, size, complete=N
   print('')
   print('Waiting for camera to switch...')
   print('Please follow the instructions on the camera screen.')
-  for i in range(60):
+  for i in range(120):
    time.sleep(.5)
    try:
     devices = list(listDevices(driver, True))
     if len(devices) == 1 and isinstance(devices[0], SonyUpdaterDevice):
      device = devices[0]
      break
-   except:
+   except Exception:
     pass
   else:
    print('Operation timed out. Please run this command again when your camera has connected.')
@@ -416,6 +492,9 @@ def firmwareUpdateCommandInternal(driver, device, file, offset, size, complete=N
    firmwareUpdateCommandInternal(None, device, file, offset, size, complete)
 
  else:
+  if lens and not isinstance(device, SonyUpdaterDevice):
+   print('Preparing lens update mode')
+   dev.switchMode()
   print('Writing firmware')
   file.seek(offset)
   dev.writeFirmware(ProgressFile(file, size), size, complete)

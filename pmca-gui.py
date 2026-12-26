@@ -91,14 +91,15 @@ class FirmwareUpdateTask(BackgroundTask):
  """Task to run firmwareUpdateCommand()"""
  def doBefore(self):
   self.ui.fwUpdateButton.config(state=DISABLED)
-  return self.ui.getSelectedDat()
+  return self.ui.getSelectedDat(), self.ui.isLensUpdate()
 
- def do(self, datFile):
+ def do(self, args):
+  datFile, lens = args
   try:
    if datFile:
     print('')
     with open(datFile, 'rb') as f:
-     firmwareUpdateCommand(f)
+     firmwareUpdateCommand(f, lens=lens)
   except Exception:
    traceback.print_exc()
 
@@ -294,17 +295,24 @@ class FirmwareFrame(UiFrame):
   self.datSelectButton = Button(datFrame, text='Open...', command=self.openDat)
   self.datSelectButton.pack()
 
+  self.lensVar = BooleanVar(value=False)
+  self.lensCheck = Checkbutton(self, text='Lens firmware update (in-place, no USB reboot)', variable=self.lensVar)
+  self.lensCheck.pack(anchor=W, pady=(5, 0))
+
   self.fwUpdateButton = Button(self, text='Update firmware', command=FirmwareUpdateTask(self).run, padding=5)
   self.fwUpdateButton.pack(fill=X, pady=(5, 0))
 
  def openDat(self):
-  fn = askopenfilename(filetypes=[('Firmware files', '.dat'), ('All files', '.*')])
+  fn = askopenfilename(filetypes=[('Firmware files', '.dat .upd .UPD'), ('All files', '.*')])
   if fn:
    self.datFile.delete(0, END)
    self.datFile.insert(0, fn)
 
  def getSelectedDat(self):
   return self.datFile.get()
+
+ def isLensUpdate(self):
+  return self.lensVar.get()
 
 
 class UpdaterShellFrame(UiFrame):
